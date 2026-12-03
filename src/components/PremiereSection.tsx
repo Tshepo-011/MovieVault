@@ -1,7 +1,75 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { Check, Crown, ExternalLink, RefreshCw } from 'lucide-react';
+import { Check, Crown, RefreshCw, X } from 'lucide-react';
 import type { MembershipPlan, PremierePricing } from '../types/movie';
+
+const EMBED_PLAN_IDS: Record<BillingCycle, string> = {
+  weekly: 'plan_ptC579J5X3eh4',
+  monthly: 'plan_0si4b7bcEAHiI',
+  annual: 'plan_eQuubSwyIVJxX',
+};
+const WHOP_ELEMENTS_SCRIPT_SRC = 'https://cdn.whop.com/elements/amber/elements.js';
+
+interface WhopCheckoutInstance {
+  create: (elementType: 'checkout') => {
+    mount: (selectorOrElement: string | HTMLElement) => void;
+    unmount?: () => void;
+  };
+}
+
+interface WhopElementsClient {
+  checkout: {
+    create: (options: {
+      plan: string;
+      metadata?: Record<string, string>;
+      returnUrl?: string;
+      onComplete?: (event?: unknown) => void;
+    }) => WhopCheckoutInstance;
+  };
+}
+
+declare global {
+  interface Window {
+    WhopElements?: () => WhopElementsClient;
+  }
+}
+
+function ensureWhopElementsLoaded(): Promise<() => WhopElementsClient> {
+  if (typeof window.WhopElements === 'function') {
+    return Promise.resolve(window.WhopElements);
+  }
+
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>('script[data-whop-elements]');
+    if (existing) {
+      const startedAt = Date.now();
+      const poll = window.setInterval(() => {
+        if (typeof window.WhopElements === 'function') {
+          window.clearInterval(poll);
+          resolve(window.WhopElements);
+        } else if (Date.now() - startedAt > 10000) {
+          window.clearInterval(poll);
+          reject(new Error('Timed out waiting for Whop checkout script.'));
+        }
+      }, 100);
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = WHOP_ELEMENTS_SCRIPT_SRC;
+    script.setAttribute('data-whop-elements', '');
+    script.async = true;
+    script.onload = () => {
+      if (typeof window.WhopElements === 'function') {
+        resolve(window.WhopElements);
+      } else {
+        reject(new Error('WhopElements failed to initialize.'));
+      }
+    };
+    script.onerror = () => reject(new Error('Failed to load Whop checkout script.'));
+    document.head.appendChild(script);
+  });
+}
 
 interface PremiereSectionProps {
   user: User | null;
@@ -40,18 +108,15 @@ export function PremiereSection({
 }: PremiereSectionProps) {
   const [selectedCycle, setSelectedCycle] = useState<BillingCycle>('monthly');
   const [updatingPlan, setUpdatingPlan] = useState(false);
-  const [creatingCheckoutCycle, setCreatingCheckoutCycle] = useState<BillingCycle | null>(null);
   const [syncingMembership, setSyncingMembership] = useState(false);
-  const [activeCheckout, setActiveCheckout] = useState<{
-    cycle: BillingCycle;
-    title: string;
-    url: string;
-  } | null>(null);
+  const [embedCycle, setEmbedCycle] = useState<BillingCycle | null>(null);
+  const [embedError, setEmbedError] = useState<string | null>(null);
   const [billingNotice, setBillingNotice] = useState<string | null>(null);
   const [whopStatus, setWhopStatus] = useState<WhopStatus>({
     checkoutConfigured: false,
-    configuredPlans: { weekly: false, monthly: false, annual: false },
+    configuredPlans: { weekly: true, monthly: true, annual: true },
   });
+  const whopCheckoutRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -71,6 +136,118 @@ export function PremiereSection({
   }, []);
 
   const isPremiere = userPlan === 'premiere';
+
+  const handleVerifyMembership = useCallback(async () => {
+    if (!user) {
+      onOpenAuth();
+      return;
+    }
+    setBillingNotice(null);
+    setSyncingMembership(true);
+    try {
+      const token = await user.getIdToken();
+      const resp = await fetch('/api/whop/sync', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      const data = (await resp.json().catch(() => null)) as {
+        active?: boolean;
+        error?: string;
+      } | null;
+
+      if (!resp.ok) {
+        setBillingNotice(data?.error || 'Could not verify Whop membership right now.');
+        return;
+      }
+
+      if (data?.active) {
+        setEmbedCycle(null);
+        setBillingNotice('Whop payment verified — Premiere ad-free streaming is now active.');
+        onToast?.('Premiere activated — ads removed on your account.');
+      } else {
+        setBillingNotice(
+          'No active Whop Premiere membership found for your account yet. Complete checkout or wait a moment for confirmation.'
+        );
+      }
+    } catch {
+      setBillingNotice('Unable to reach the verification server. Please try again.');
+    } finally {
+      setSyncingMembership(false);
+    }
+  }, [onOpenAuth, onToast, user]);
+
+  useEffect(() => {
+    if (!embedCycle || !user || isPremiere) return;
+    const container = whopCheckoutRef.current;
+    if (!container) return;
+
+    const activeCycle = embedCycle;
+    const planId = EMBED_PLAN_IDS[activeCycle];
+    let cancelled = false;
+    let mountedElement: { unmount?: () => void } | null = null;
+    setEmbedError(null);
+
+    void ensureWhopElementsLoaded()
+      .then((WhopElements) => {
+        if (cancelled || !whopCheckoutRef.current) return;
+        whopCheckoutRef.current.replaceChildren();
+        const checkout = WhopElements().checkout.create({
+          plan: planId,
+          metadata: {
+            firebaseUid: user.uid,
+            planCycle: activeCycle,
+          },
+          returnUrl: `${window.location.origin}/?view=premiere&whop_return=1`,
+          onComplete: () => {
+            void handleVerifyMembership();
+          },
+        });
+        const element = checkout.create('checkout');
+        mountedElement = element;
+        element.mount('#whop-checkout');
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setEmbedError(
+            error instanceof Error ? error.message : 'Unable to load Whop embedded checkout.'
+          );
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      try {
+        mountedElement?.unmount?.();
+      } catch {
+        // Ignore cleanup errors
+      }
+      if (container) {
+        container.replaceChildren();
+      }
+    };
+  }, [embedCycle, handleVerifyMembership, isPremiere, user]);
+
+  useEffect(() => {
+    if (!embedCycle || !user || isPremiere) return;
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setEmbedCycle(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [embedCycle, isPremiere, user]);
+
   const rawSym = pricing.currencySymbol?.trim();
   const sym = rawSym && rawSym !== '$' ? rawSym : 'ZAR';
   const prefix = /^[A-Za-z]{2,}$/.test(sym) ? `${sym} ` : sym;
@@ -130,98 +307,16 @@ export function PremiereSection({
     }
   };
 
-  const handleVerifyMembership = async () => {
-    if (!user) {
-      onOpenAuth();
-      return;
-    }
-    setBillingNotice(null);
-    setSyncingMembership(true);
-    try {
-      const token = await user.getIdToken();
-      const resp = await fetch('/api/whop/sync', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-      const data = (await resp.json().catch(() => null)) as {
-        active?: boolean;
-        error?: string;
-      } | null;
-
-      if (!resp.ok) {
-        setBillingNotice(data?.error || 'Could not verify Whop membership right now.');
-        return;
-      }
-
-      if (data?.active) {
-        setActiveCheckout(null);
-        setBillingNotice('Whop payment verified — Premiere ad-free streaming is now active.');
-        onToast?.('Premiere activated — ads removed on your account.');
-      } else {
-        setBillingNotice(
-          'No active Whop Premiere membership found for your account yet. Complete checkout or wait a moment for confirmation.'
-        );
-      }
-    } catch {
-      setBillingNotice('Unable to reach the verification server. Please try again.');
-    } finally {
-      setSyncingMembership(false);
-    }
-  };
-
-  const handlePremiereAction = async (cycle: BillingCycle) => {
+  const handlePremiereAction = (cycle: BillingCycle) => {
     setSelectedCycle(cycle);
     setBillingNotice(null);
-    setActiveCheckout(null);
 
     if (!user) {
       onOpenAuth();
       return;
     }
 
-    if (!whopStatus.configuredPlans[cycle] && isAdmin && onUpdatePlan) {
-      await handleAdminToggle();
-      return;
-    }
-
-    setCreatingCheckoutCycle(cycle);
-    try {
-      const token = await user.getIdToken();
-      const resp = await fetch('/api/whop/checkout', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ cycle }),
-      });
-
-      const data = (await resp.json().catch(() => null)) as {
-        checkoutUrl?: string;
-        error?: string;
-      } | null;
-
-      if (!resp.ok || !data?.checkoutUrl) {
-        setBillingNotice(
-          data?.error ||
-            'Whop checkout is not configured yet. Add your Whop API key, account ID, and plan IDs in server secrets.'
-        );
-        return;
-      }
-
-      const chosen = plans.find((p) => p.id === cycle);
-      setActiveCheckout({
-        cycle,
-        title: chosen?.title ?? 'Premiere',
-        url: data.checkoutUrl,
-      });
-    } catch {
-      setBillingNotice('Unable to start Whop checkout. Please try again.');
-    } finally {
-      setCreatingCheckoutCycle(null);
-    }
+    setEmbedCycle(cycle);
   };
 
   return (
@@ -270,7 +365,6 @@ export function PremiereSection({
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
         {plans.map((plan) => {
           const isSelected = selectedCycle === plan.id;
-          const isStarting = creatingCheckoutCycle === plan.id;
           return (
             <div
               key={plan.id}
@@ -344,10 +438,10 @@ export function PremiereSection({
                 ) : (
                   <button
                     type="button"
-                    disabled={updatingPlan || creatingCheckoutCycle !== null}
+                    disabled={updatingPlan}
                     onClick={(e) => {
                       e.stopPropagation();
-                      void handlePremiereAction(plan.id);
+                      handlePremiereAction(plan.id);
                     }}
                     className={`w-full px-5 py-3 disabled:opacity-60 text-sm font-semibold rounded-lg transition-colors cursor-pointer ${
                       isSelected
@@ -355,11 +449,9 @@ export function PremiereSection({
                         : 'bg-[#202020] hover:bg-[#2C2C2C] border border-[#333333] text-[#FFFFFF]'
                     }`}
                   >
-                    {isStarting
-                      ? 'Preparing Whop Checkout...'
-                      : updatingPlan
-                        ? 'Activating Premiere...'
-                        : `Checkout ${plan.title.replace('Premiere ', '')} — ${plan.price}`}
+                    {updatingPlan
+                      ? 'Activating Premiere...'
+                      : `Checkout ${plan.title.replace('Premiere ', '')} — ${plan.price}`}
                   </button>
                 )}
               </div>
@@ -368,36 +460,60 @@ export function PremiereSection({
         })}
       </div>
 
-      {/* Secure Whop Checkout Link Banner (rendered once server creates signed session) */}
-      {activeCheckout && !isPremiere && (
-        <div className="mt-6 p-5 bg-[#151515] border border-[#E50914] rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <p className="text-sm font-semibold text-[#FFFFFF]">
-              {activeCheckout.title} Checkout Ready
-            </p>
-            <p className="text-xs text-[#BDBDBD] mt-1">
-              Complete your payment securely on Whop. Your Premiere membership activates automatically once verified.
-            </p>
+      {/* Full-Screen Embedded Whop Checkout for Premiere Weekly, Monthly & Annual */}
+      {embedCycle && user && !isPremiere && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Premiere ${embedCycle === 'weekly' ? 'Weekly' : embedCycle === 'monthly' ? 'Monthly' : 'Annual'} Checkout`}
+          className="fixed inset-0 z-50 bg-[#080808] flex flex-col"
+        >
+          <div className="bg-[#151515] border-b border-[#262626] px-4 sm:px-8 py-4 flex flex-wrap items-center justify-between gap-3 shrink-0">
+            <div className="flex items-center gap-3">
+              <Crown className="w-5 h-5 text-[#E50914] shrink-0" aria-hidden="true" />
+              <div>
+                <h3 className="font-display text-xl sm:text-2xl font-bold text-[#FFFFFF]">
+                  Premiere {embedCycle === 'weekly' ? 'Weekly' : embedCycle === 'monthly' ? 'Monthly' : 'Annual'} Checkout
+                </h3>
+                <p className="text-xs text-[#BDBDBD]">
+                  Complete your payment below. Your Premiere membership activates automatically once verified.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                disabled={syncingMembership}
+                onClick={() => void handleVerifyMembership()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#202020] hover:bg-[#2C2C2C] border border-[#333333] text-[#FFFFFF] text-xs font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${syncingMembership ? 'animate-spin' : ''}`} />
+                <span>{syncingMembership ? 'Verifying...' : "I've Paid — Verify"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setEmbedCycle(null)}
+                aria-label="Close embedded checkout"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#202020] hover:bg-[#E50914] border border-[#333333] hover:border-[#E50914] text-[#FFFFFF] text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+                <span>Close</span>
+              </button>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
-            <a
-              href={activeCheckout.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#E50914] hover:bg-[#C40711] text-[#FFFFFF] text-xs font-semibold rounded-lg transition-colors"
-            >
-              <span>Continue to Whop Checkout</span>
-              <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-            </a>
-            <button
-              type="button"
-              disabled={syncingMembership}
-              onClick={() => void handleVerifyMembership()}
-              className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#202020] hover:bg-[#2C2C2C] border border-[#333333] text-[#FFFFFF] text-xs font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-60"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${syncingMembership ? 'animate-spin' : ''}`} />
-              <span>{syncingMembership ? 'Verifying...' : "I've Paid — Verify"}</span>
-            </button>
+
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-8 pb-12">
+            {embedError ? (
+              <div className="max-w-xl mx-auto my-8 p-6 bg-[#2A1215] border border-[#E50914] rounded-xl text-sm text-[#FFFFFF]">
+                {embedError}
+              </div>
+            ) : (
+              <div
+                id="whop-checkout"
+                ref={whopCheckoutRef}
+                className="w-full max-w-4xl mx-auto rounded-xl bg-[#151515] border border-[#262626]"
+              />
+            )}
           </div>
         </div>
       )}

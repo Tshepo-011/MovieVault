@@ -50,11 +50,11 @@ const adminDb =
 function getWhopConfig() {
   const apiKey = (process.env.WHOP_API_KEY || '').trim();
   const webhookSecret = (process.env.WHOP_WEBHOOK_SECRET || '').trim();
-  const accountId = (process.env.WHOP_ACCOUNT_ID || '').trim();
+  const accountId = (process.env.WHOP_ACCOUNT_ID || 'biz_aprdeWzyNfV4CA').trim();
   const plans: Record<PlanCycle, string> = {
-    weekly: (process.env.WHOP_PLAN_WEEKLY_ID || '').trim(),
-    monthly: (process.env.WHOP_PLAN_MONTHLY_ID || '').trim(),
-    annual: (process.env.WHOP_PLAN_ANNUAL_ID || '').trim(),
+    weekly: (process.env.WHOP_PLAN_WEEKLY_ID || 'plan_ptC579J5X3eh4').trim(),
+    monthly: (process.env.WHOP_PLAN_MONTHLY_ID || 'plan_0si4b7bcEAHiI').trim(),
+    annual: (process.env.WHOP_PLAN_ANNUAL_ID || 'plan_eQuubSwyIVJxX').trim(),
   };
   const allowedPlanIds = Object.values(plans).filter(Boolean);
   return { apiKey, webhookSecret, accountId, plans, allowedPlanIds };
@@ -389,6 +389,8 @@ async function startServer() {
     try {
       const url = new URL('https://api.whop.com/api/v1/memberships');
       url.searchParams.set('account_id', accountId);
+      url.searchParams.append('statuses[]', 'active');
+      url.searchParams.append('statuses[]', 'trialing');
       url.searchParams.set('first', '100');
 
       const whopResp = await fetch(url.toString(), {
