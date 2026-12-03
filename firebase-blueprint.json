@@ -1,0 +1,436 @@
+{
+  "entities": {
+    "Movie": {
+      "title": "Movie",
+      "description": "A catalog film entry with metadata, poster imagery, and playback stream configuration.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Display title of the film.",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "description": {
+          "type": "string",
+          "description": "Editorial synopsis and plot overview.",
+          "minLength": 10,
+          "maxLength": 2000
+        },
+        "category": {
+          "type": "string",
+          "description": "Primary film genre.",
+          "enum": ["Action", "Comedy", "Drama", "Horror", "Romance", "Thriller", "Sci-Fi"]
+        },
+        "releaseYear": {
+          "type": "integer",
+          "description": "Theatrical or streaming release year."
+        },
+        "rating": {
+          "type": "number",
+          "description": "Audience or critic rating from 0 to 10."
+        },
+        "maturityRating": {
+          "type": "string",
+          "description": "Content advisory rating such as PG-13 or R.",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        "durationMinutes": {
+          "type": "integer",
+          "description": "Runtime in minutes."
+        },
+        "director": {
+          "type": "string",
+          "description": "Film director name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "cast": {
+          "type": "array",
+          "description": "Principal cast names (up to 10)."
+        },
+        "posterUrl": {
+          "type": "string",
+          "description": "Poster or thumbnail image URL, asset path, or compressed image data URI.",
+          "maxLength": 250000
+        },
+        "backdropUrl": {
+          "type": "string",
+          "description": "Widescreen backdrop still URL, asset path, or compressed image data URI.",
+          "maxLength": 250000
+        },
+        "videoType": {
+          "type": "string",
+          "description": "Playback source mode for the main film.",
+          "enum": ["mp4", "embed"]
+        },
+        "videoUrl": {
+          "type": "string",
+          "description": "Authorized MP4 stream or embeddable player URL.",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "trailerType": {
+          "type": "string",
+          "description": "Playback source mode for the trailer.",
+          "enum": ["mp4", "embed"]
+        },
+        "trailerUrl": {
+          "type": "string",
+          "description": "Authorized MP4 or embeddable trailer URL.",
+          "maxLength": 1000
+        },
+        "featured": {
+          "type": "boolean",
+          "description": "Whether the film appears in the homepage hero showcase."
+        },
+        "isPublished": {
+          "type": "boolean",
+          "description": "Whether the film is visible in the public streaming catalog."
+        },
+        "uploadedBy": {
+          "type": "string",
+          "description": "UID of the admin curator who uploaded the film.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": [
+        "title",
+        "description",
+        "category",
+        "releaseYear",
+        "rating",
+        "maturityRating",
+        "durationMinutes",
+        "director",
+        "cast",
+        "posterUrl",
+        "backdropUrl",
+        "videoType",
+        "videoUrl",
+        "trailerType",
+        "trailerUrl",
+        "featured",
+        "isPublished",
+        "uploadedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private member account profile.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "role": {
+          "type": "string",
+          "enum": ["member"]
+        },
+        "plan": {
+          "type": "string",
+          "description": "Account membership tier.",
+          "enum": ["free", "premiere"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "email", "role", "createdAt", "updatedAt"]
+    },
+    "WatchlistItem": {
+      "title": "WatchlistItem",
+      "description": "A film saved to a user's personal watchlist.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "movieId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Action", "Comedy", "Drama", "Horror", "Romance", "Thriller", "Sci-Fi"]
+        },
+        "releaseYear": {
+          "type": "integer"
+        },
+        "rating": {
+          "type": "number"
+        },
+        "posterUrl": {
+          "type": "string",
+          "maxLength": 250000
+        },
+        "addedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "movieId", "title", "category", "releaseYear", "rating", "posterUrl", "addedAt"]
+    },
+    "WatchHistoryItem": {
+      "title": "WatchHistoryItem",
+      "description": "Recently watched film entry with playback progress.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "movieId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Action", "Comedy", "Drama", "Horror", "Romance", "Thriller", "Sci-Fi"]
+        },
+        "releaseYear": {
+          "type": "integer"
+        },
+        "rating": {
+          "type": "number"
+        },
+        "posterUrl": {
+          "type": "string",
+          "maxLength": 250000
+        },
+        "progressSeconds": {
+          "type": "number"
+        },
+        "durationSeconds": {
+          "type": "number"
+        },
+        "watchedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "movieId",
+        "title",
+        "category",
+        "releaseYear",
+        "rating",
+        "posterUrl",
+        "progressSeconds",
+        "durationSeconds",
+        "watchedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized admin curator grant record.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "grantedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "MovieRating": {
+      "title": "MovieRating",
+      "description": "A user's 1-to-5 star rating for a published catalog film.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "movieId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "stars": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "movieId", "stars", "createdAt", "updatedAt"]
+    },
+    "MovieComment": {
+      "title": "MovieComment",
+      "description": "A viewer comment and optional star rating on a movie details page.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "movieId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "rating": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "movieId", "authorName", "text", "rating", "createdAt", "updatedAt"]
+    },
+    "PremierePricing": {
+      "title": "PremierePricing",
+      "description": "Administrator-configured pricing for the Premiere ad-free membership plan.",
+      "type": "object",
+      "properties": {
+        "weeklyPrice": {
+          "type": "number",
+          "description": "Weekly subscription price for Premiere."
+        },
+        "monthlyPrice": {
+          "type": "number",
+          "description": "Monthly subscription price for Premiere."
+        },
+        "annualPrice": {
+          "type": "number",
+          "description": "Annual subscription price for Premiere."
+        },
+        "currencySymbol": {
+          "type": "string",
+          "description": "Currency symbol displayed alongside prices.",
+          "minLength": 1,
+          "maxLength": 6
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of the admin curator who last updated pricing.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["monthlyPrice", "annualPrice", "currencySymbol", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/movies/{movieId}": {
+      "schema": { "$ref": "#/entities/Movie" },
+      "description": "Publicly browsable published movies; managed exclusively by admins."
+    },
+    "/movies/{movieId}/ratings/{userId}": {
+      "schema": { "$ref": "#/entities/MovieRating" },
+      "description": "Publicly readable community 5-star ratings; each verified user manages their own rating document."
+    },
+    "/movies/{movieId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/MovieComment" },
+      "description": "Publicly readable viewer comments on published films; authors or admins may edit or delete."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only member profile documents containing user email and display name."
+    },
+    "/users/{userId}/watchlist/{movieId}": {
+      "schema": { "$ref": "#/entities/WatchlistItem" },
+      "description": "Owner-only personal watchlist items."
+    },
+    "/users/{userId}/history/{movieId}": {
+      "schema": { "$ref": "#/entities/WatchHistoryItem" },
+      "description": "Owner-only recently watched history and resume progress."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Admin role grants managed by the primary administrator."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/PremierePricing" },
+      "description": "Publicly readable application settings (pricing) managed exclusively by admins."
+    }
+  }
+}

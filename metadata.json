@@ -1,0 +1,6 @@
+{
+  "name": "KinoVault",
+  "description": "A cinema streaming platform featuring curated theatrical films across seven genres, built-in MP4 and embed video playback, watchlists, viewing history, and catalog administration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
