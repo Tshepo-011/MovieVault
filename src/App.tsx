@@ -342,6 +342,7 @@ function StreamingApp() {
     const cleanSearch = params.toString();
     const nextUrl = `${window.location.pathname}${cleanSearch ? `?${cleanSearch}` : ''}`;
     window.history.replaceState({}, '', nextUrl);
+    setCurrentView('premiere');
 
     void user
       .getIdToken()
@@ -357,10 +358,12 @@ function StreamingApp() {
       .then((data) => {
         if (data?.active) {
           showToast('Whop payment verified — Premiere ad-free streaming is active!');
+        } else {
+          showToast('Verifying your Whop payment... Click "Check Payment Status" if needed.');
         }
       })
       .catch(() => {
-        // Ignore transient sync errors; user can retry on Premiere page
+        showToast('Verifying payment status...');
       });
   }, [authReady, user]);
 
