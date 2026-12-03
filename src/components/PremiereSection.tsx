@@ -40,34 +40,25 @@ function ensureWhopElementsLoaded(): Promise<() => WhopElementsClient> {
   }
 
   return new Promise((resolve, reject) => {
-    const existing = document.querySelector<HTMLScriptElement>('script[data-whop-elements]');
-    if (existing) {
-      const startedAt = Date.now();
-      const poll = window.setInterval(() => {
-        if (typeof window.WhopElements === 'function') {
-          window.clearInterval(poll);
-          resolve(window.WhopElements);
-        } else if (Date.now() - startedAt > 10000) {
-          window.clearInterval(poll);
-          reject(new Error('Timed out waiting for Whop checkout script.'));
-        }
-      }, 100);
-      return;
+    let existing = document.querySelector<HTMLScriptElement>('script[data-whop-elements]');
+    if (!existing) {
+      existing = document.createElement('script');
+      existing.src = WHOP_ELEMENTS_SCRIPT_SRC;
+      existing.setAttribute('data-whop-elements', '');
+      existing.async = true;
+      document.head.appendChild(existing);
     }
 
-    const script = document.createElement('script');
-    script.src = WHOP_ELEMENTS_SCRIPT_SRC;
-    script.setAttribute('data-whop-elements', '');
-    script.async = true;
-    script.onload = () => {
+    const startedAt = Date.now();
+    const poll = window.setInterval(() => {
       if (typeof window.WhopElements === 'function') {
+        window.clearInterval(poll);
         resolve(window.WhopElements);
-      } else {
-        reject(new Error('WhopElements failed to initialize.'));
+      } else if (Date.now() - startedAt > 12000) {
+        window.clearInterval(poll);
+        reject(new Error('Timed out waiting for Whop checkout elements script to load.'));
       }
-    };
-    script.onerror = () => reject(new Error('Failed to load Whop checkout script.'));
-    document.head.appendChild(script);
+    }, 100);
   });
 }
 
