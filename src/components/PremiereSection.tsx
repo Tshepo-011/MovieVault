@@ -192,6 +192,7 @@ export function PremiereSection({
           },
           returnUrl: `${window.location.origin}/?view=premiere&whop_return=1`,
           onComplete: () => {
+            setEmbedCycle(null);
             void handleVerifyMembership();
           },
         });
