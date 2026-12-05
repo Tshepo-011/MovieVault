@@ -35,28 +35,28 @@ const VERIFICATION_TASKS: VerificationTask[] = [
     title: 'Follow YouTube Channel',
     subtitle: 'Open our YouTube channel and subscribe to unlock step 1',
     actionLabel: 'Follow',
-    url: 'https://www.youtube.com',
+    url: 'https://www.youtube.com/@Tshepo011',
   },
   {
     id: 'tiktok',
     title: 'Follow on TikTok',
     subtitle: 'Open TikTok and follow our page to unlock step 2',
     actionLabel: 'Follow',
-    url: 'https://www.tiktok.com',
+    url: 'https://www.tiktok.com/@.tshepo_011',
   },
   {
     id: 'instagram',
     title: 'Follow on Instagram',
     subtitle: 'Open Instagram and follow our profile to unlock step 3',
     actionLabel: 'Follow',
-    url: 'https://www.instagram.com',
+    url: 'https://www.instagram.com/_tshepo_011',
   },
   {
     id: 'link',
     title: 'Visit Sponsor Link',
     subtitle: 'Press the link button below to verify your free pass',
     actionLabel: 'Open Link',
-    url: 'https://www.imdb.com',
+    url: 'https://auctionr.org/4/3f0db5fccd557215656188f3a82604ce',
   },
 ];
 

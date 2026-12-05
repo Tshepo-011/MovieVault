@@ -119,12 +119,9 @@ export function BannerAdSlot({ variant, className = '' }: BannerAdSlotProps) {
 
   return (
     <div
-      className={`bg-[#151515] border border-[#262626] rounded-xl p-2.5 flex flex-col items-center justify-center gap-1.5 max-w-full overflow-hidden ${className}`}
-      aria-label="Sponsored advertisement"
+      className={`bg-[#151515] border border-[#262626] rounded-xl p-2.5 flex flex-col items-center justify-center max-w-full overflow-hidden ${className}`}
+      aria-label="Advertisement"
     >
-      <span className="text-[10px] font-mono uppercase tracking-widest text-[#BDBDBD]/70 leading-none select-none">
-        Sponsored
-      </span>
       <div className="max-w-full overflow-hidden flex items-center justify-center rounded bg-[#080808]">
         <iframe
           title={`Advertisement ${variant}`}
@@ -200,13 +197,33 @@ export function NativeBannerAd({ className = '' }: { className?: string }) {
   return (
     <div
       ref={wrapperRef}
-      className={`bg-[#151515] border border-[#262626] rounded-xl p-4 sm:p-5 flex flex-col gap-3 ${className}`}
-      aria-label="Sponsored recommendations"
+      className={`bg-[#151515] border border-[#262626] rounded-xl p-4 sm:p-5 flex flex-col ${className}`}
+      aria-label="Recommendations"
     >
-      <span className="text-[10px] font-mono uppercase tracking-widest text-[#BDBDBD]/70 leading-none select-none">
-        Sponsored Recommendations
-      </span>
       <div id={NATIVE_AD_CONTAINER_ID} className="min-h-[90px] w-full overflow-hidden" />
     </div>
   );
+}
+
+const POPUNDER_SCRIPT_SRC =
+  'https://aarems.org/1/a670d7877c8a941ba6aa5bc8a7dd81d4';
+const POPUNDER_SCRIPT_KEY = 'a670d7877c8a941ba6aa5bc8a7dd81d4';
+
+export function PopunderAd() {
+  useEffect(() => {
+    const selector = `script[data-mv-popunder="${POPUNDER_SCRIPT_KEY}"]`;
+    if (document.querySelector(selector)) return;
+
+    const script = document.createElement('script');
+    script.setAttribute('data-cfasync', 'false');
+    script.setAttribute('data-mv-popunder', POPUNDER_SCRIPT_KEY);
+    script.src = POPUNDER_SCRIPT_SRC;
+    document.body.appendChild(script);
+
+    return () => {
+      script.remove();
+    };
+  }, []);
+
+  return null;
 }
