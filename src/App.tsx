@@ -19,6 +19,7 @@ import { AdminDashboardView } from './components/AdminDashboardView';
 import {
   BannerAdSlot,
   NativeBannerAd,
+  PopunderAd,
   ResponsiveLeaderboardAd,
   useMediaMinWidth,
 } from './components/AdSlot';
@@ -751,11 +752,14 @@ function StreamingApp() {
 
   const isFilteredView = currentView === 'browse' || searchQuery.trim().length > 0;
   const showAds = userPlan !== 'premiere';
-  const isRailDesktop = useMediaMinWidth(768);
+  const isLargeDesktop = useMediaMinWidth(1024);
   const isTabletOrDesktop = useMediaMinWidth(640);
 
   return (
     <div className="min-h-screen bg-[#080808] text-[#FFFFFF] flex flex-col">
+      {authReady && showAds && currentView !== 'admin' && currentView !== 'premiere' && (
+        <PopunderAd />
+      )}
       <Navbar
         currentView={currentView}
         onNavigate={handleNavigate}
@@ -934,21 +938,9 @@ function StreamingApp() {
 
             {/* Catalog Content */}
             <section className="max-w-[1440px] mx-auto px-4 sm:px-8 py-10 flex flex-col gap-10">
-              {showAds &&
-                (isTabletOrDesktop ||
-                  isFilteredView ||
-                  currentView !== 'home' ||
-                  newReleaseMovies.length === 0) && (
-                  <ResponsiveLeaderboardAd
-                    desktopVariant={
-                      currentView === 'home' && !isFilteredView && newReleaseMovies.length > 0
-                        ? '468x60'
-                        : '728x90'
-                    }
-                  />
-                )}
+              {showAds && <ResponsiveLeaderboardAd desktopVariant="728x90" />}
 
-              <div className="flex flex-col md:flex-row items-start gap-8">
+              <div className="flex flex-col lg:flex-row items-start gap-8">
                 <div className="flex-1 min-w-0 w-full flex flex-col gap-12">
               {isFilteredView ? (
                 <div>
@@ -1083,20 +1075,15 @@ function StreamingApp() {
                       <NativeBannerAd />
                       <div className="flex flex-wrap items-center justify-center gap-6">
                         <BannerAdSlot variant="300x250" />
-                        {isRailDesktop && <BannerAdSlot variant="320x50" />}
-                        {isTabletOrDesktop &&
-                          (isFilteredView || currentView !== 'home' || newReleaseMovies.length === 0) && (
-                            <BannerAdSlot variant="468x60" />
-                          )}
-                        {!isRailDesktop && <BannerAdSlot variant="160x300" />}
+                        <BannerAdSlot variant={isTabletOrDesktop ? '468x60' : '320x50'} />
                       </div>
                     </div>
                   )}
                 </div>
 
-                {showAds && isRailDesktop && (
+                {showAds && isLargeDesktop && (
                   <aside
-                    aria-label="Recommendations sidebar"
+                    aria-label="Sponsored sidebar"
                     className="w-[184px] shrink-0 flex flex-col items-center gap-6 sticky top-24"
                   >
                     <BannerAdSlot variant="160x600" />
