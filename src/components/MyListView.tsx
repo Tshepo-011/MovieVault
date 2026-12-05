@@ -2,6 +2,7 @@ import type { User } from 'firebase/auth';
 import { Trash2 } from 'lucide-react';
 import type { Movie, WatchHistoryEntry, WatchlistEntry } from '../types/movie';
 import { formatTimecode } from '../utils/media';
+import { NativeBannerAd, ResponsiveLeaderboardAd } from './AdSlot';
 import { MovieCard } from './MovieCard';
 
 interface MyListViewProps {
@@ -16,6 +17,7 @@ interface MyListViewProps {
   onPlayMovie: (movie: Movie, resumeSeconds?: number) => void;
   onToggleWatchlist: (movie: Movie) => void;
   onClearHistoryItem: (movieId: string) => void;
+  showAds?: boolean;
 }
 
 export function MyListView({
@@ -30,6 +32,7 @@ export function MyListView({
   onPlayMovie,
   onToggleWatchlist,
   onClearHistoryItem,
+  showAds = true,
 }: MyListViewProps) {
   if (!user) {
     return (
@@ -58,6 +61,7 @@ export function MyListView({
             </button>
           </div>
         </div>
+        {showAds && <ResponsiveLeaderboardAd desktopVariant="468x60" className="mt-10" />}
       </section>
     );
   }
@@ -220,6 +224,13 @@ export function MyListView({
           </div>
         )}
       </div>
+
+      {showAds && (
+        <div className="flex flex-col gap-6 pt-4 border-t border-[#1E1E1E]">
+          <ResponsiveLeaderboardAd desktopVariant="468x60" />
+          <NativeBannerAd />
+        </div>
+      )}
     </section>
   );
 }

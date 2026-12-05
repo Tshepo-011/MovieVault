@@ -16,6 +16,12 @@ import {
 } from 'firebase/firestore';
 import { Search, X } from 'lucide-react';
 import { AdminDashboardView } from './components/AdminDashboardView';
+import {
+  BannerAdSlot,
+  NativeBannerAd,
+  ResponsiveLeaderboardAd,
+  useMediaMinWidth,
+} from './components/AdSlot';
 import { AuthModal } from './components/AuthModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { MovieCard } from './components/MovieCard';
@@ -744,6 +750,9 @@ function StreamingApp() {
   };
 
   const isFilteredView = currentView === 'browse' || searchQuery.trim().length > 0;
+  const showAds = userPlan !== 'premiere';
+  const isLargeDesktop = useMediaMinWidth(1024);
+  const isTabletOrDesktop = useMediaMinWidth(640);
 
   return (
     <div className="min-h-screen bg-[#080808] text-[#FFFFFF] flex flex-col">
@@ -775,6 +784,7 @@ function StreamingApp() {
             onPlay={(m, mode) => handlePlayMovie(m, mode)}
             onToggleWatchlist={(m) => void handleToggleWatchlist(m)}
             onSelectMovie={handleSelectMovie}
+            showAds={showAds}
           />
         ) : currentView === 'mylist' ? (
           <MyListView
@@ -783,6 +793,7 @@ function StreamingApp() {
             watchlist={watchlist}
             history={history}
             watchlistIds={watchlistIds}
+            showAds={showAds}
             onOpenAuth={() => setShowAuthModal(true)}
             onBrowse={() => handleNavigate('browse')}
             onSelectMovie={handleSelectMovie}
@@ -921,7 +932,11 @@ function StreamingApp() {
             )}
 
             {/* Catalog Content */}
-            <section className="max-w-[1440px] mx-auto px-4 sm:px-8 py-10 flex flex-col gap-12">
+            <section className="max-w-[1440px] mx-auto px-4 sm:px-8 py-10 flex flex-col gap-10">
+              {showAds && <ResponsiveLeaderboardAd desktopVariant="728x90" />}
+
+              <div className="flex flex-col lg:flex-row items-start gap-8">
+                <div className="flex-1 min-w-0 w-full flex flex-col gap-12">
               {isFilteredView ? (
                 <div>
                   <div className="flex items-baseline justify-between gap-4 mb-6">
@@ -1049,6 +1064,28 @@ function StreamingApp() {
                   </div>
                 </>
               )}
+
+                  {showAds && (
+                    <div className="flex flex-col gap-8 pt-4 border-t border-[#1E1E1E]">
+                      <NativeBannerAd />
+                      <div className="flex flex-wrap items-center justify-center gap-6">
+                        <BannerAdSlot variant="300x250" />
+                        <BannerAdSlot variant={isTabletOrDesktop ? '468x60' : '320x50'} />
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {showAds && isLargeDesktop && (
+                  <aside
+                    aria-label="Sponsored sidebar"
+                    className="w-[184px] shrink-0 flex flex-col items-center gap-6 sticky top-24"
+                  >
+                    <BannerAdSlot variant="160x600" />
+                    <BannerAdSlot variant="160x300" />
+                  </aside>
+                )}
+              </div>
             </section>
           </>
         )}

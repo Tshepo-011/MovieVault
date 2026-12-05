@@ -12,6 +12,7 @@ import {
   Youtube,
 } from 'lucide-react';
 import type { Movie } from '../types/movie';
+import { BannerAdSlot } from './AdSlot';
 
 interface TaskVerificationModalProps {
   movie: Movie;
@@ -141,7 +142,7 @@ export function TaskVerificationModal({
         }
       }}
     >
-      <div className="w-full max-w-lg bg-[#151515] border border-[#2B2B2B] rounded-xl p-6 sm:p-8 shadow-2xl relative flex flex-col gap-5">
+      <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-[#151515] border border-[#2B2B2B] rounded-xl p-6 sm:p-8 shadow-2xl relative flex flex-col gap-5">
         <button
           type="button"
           onClick={onClose}
@@ -246,6 +247,10 @@ export function TaskVerificationModal({
               </div>
             );
           })}
+        </div>
+
+        <div className="flex justify-center">
+          <BannerAdSlot variant="320x50" />
         </div>
 
         {/* Unlock Action + Premiere Shortcut */}

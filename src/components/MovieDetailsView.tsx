@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import type { Movie, MovieComment, MovieRating } from '../types/movie';
+import { BannerAdSlot, NativeBannerAd, ResponsiveLeaderboardAd } from './AdSlot';
 import { MovieCard } from './MovieCard';
 import { PosterArtwork } from './PosterArtwork';
 
@@ -42,6 +43,7 @@ interface MovieDetailsViewProps {
   onPlay: (movie: Movie, mode: 'movie' | 'trailer') => void;
   onToggleWatchlist: (movie: Movie) => void;
   onSelectMovie: (movie: Movie) => void;
+  showAds?: boolean;
 }
 
 function getTimestampMillis(ts: unknown): number {
@@ -80,6 +82,7 @@ export function MovieDetailsView({
   onPlay,
   onToggleWatchlist,
   onSelectMovie,
+  showAds = true,
 }: MovieDetailsViewProps) {
   const hasTrailer = Boolean(movie.trailerUrl && movie.trailerUrl.trim().length > 0);
 
@@ -358,6 +361,7 @@ export function MovieDetailsView({
               releaseYear={movie.releaseYear}
             />
           </div>
+          {showAds && <BannerAdSlot variant="300x250" className="mt-6 mx-auto w-fit" />}
         </div>
 
         {/* Right: Synopsis, 5-Star Rating, Credits & Actions */}
@@ -484,8 +488,10 @@ export function MovieDetailsView({
         </div>
       </div>
 
+      {showAds && <ResponsiveLeaderboardAd desktopVariant="728x90" className="mt-10" />}
+
       {/* Viewer Comments & Reviews Section */}
-      <div className="mt-14 pt-10 border-t border-[#222222]">
+      <div className="mt-12 pt-10 border-t border-[#222222]">
         <div className="flex items-center justify-between gap-4 mb-6">
           <div className="flex items-center gap-3">
             <MessageSquare className="w-5 h-5 text-[#E50914]" aria-hidden="true" />
@@ -736,6 +742,8 @@ export function MovieDetailsView({
         )}
       </div>
 
+      {showAds && <NativeBannerAd className="mt-12" />}
+
       {/* Related Films */}
       {relatedMovies.length > 0 && (
         <div className="mt-16 pt-10 border-t border-[#222222]">
@@ -757,6 +765,8 @@ export function MovieDetailsView({
           </div>
         </div>
       )}
+
+      {showAds && <ResponsiveLeaderboardAd desktopVariant="468x60" className="mt-10" />}
     </section>
   );
 }
