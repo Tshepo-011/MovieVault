@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export type AdBannerVariant =
   | '468x60'
@@ -129,7 +129,6 @@ export function BannerAdSlot({ variant, className = '' }: BannerAdSlotProps) {
           width={spec.width}
           height={spec.height}
           scrolling="no"
-          sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms"
           referrerPolicy="no-referrer-when-downgrade"
           className={`border-0 overflow-hidden block max-w-full ${spec.sizeClass}`}
         />
@@ -161,38 +160,47 @@ const NATIVE_AD_SCRIPT_SRC =
   'https://bancadeltempoidea.org/21/39b7a212197fef0f8f748f9b6713c75c';
 const NATIVE_AD_CONTAINER_ID = 'container-39b7a212197fef0f8f748f9b6713c75c';
 
-function buildNativeBannerSrcDoc(): string {
-  return [
-    '<!doctype html>',
-    '<html>',
-    '<head>',
-    '<meta charset="utf-8" />',
-    '<base target="_blank" />',
-    '<style>html,body{margin:0;padding:0;width:100%;background:#151515;color:#ffffff;font-family:sans-serif;overflow-x:hidden;}</style>',
-    '</head>',
-    '<body>',
-    `<script async fetchpriority="high" data-cfasync="false" src="${NATIVE_AD_SCRIPT_SRC}"></script>`,
-    `<div id="${NATIVE_AD_CONTAINER_ID}"></div>`,
-    '</body>',
-    '</html>',
-  ].join('');
-}
-
 export function NativeBannerAd({ className = '' }: { className?: string }) {
-  const srcDoc = buildNativeBannerSrcDoc();
+  const wrapperRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const wrapper = wrapperRef.current;
+    if (!wrapper) return;
+
+    const existingContainer = document.getElementById(NATIVE_AD_CONTAINER_ID);
+    if (existingContainer) {
+      existingContainer.replaceChildren();
+    }
+
+    const oldScripts = document.querySelectorAll<HTMLScriptElement>(
+      `script[data-mv-native-ad="${NATIVE_AD_CONTAINER_ID}"]`
+    );
+    oldScripts.forEach((s) => s.remove());
+
+    const script = document.createElement('script');
+    script.async = true;
+    script.setAttribute('fetchpriority', 'high');
+    script.setAttribute('data-cfasync', 'false');
+    script.setAttribute('data-mv-native-ad', NATIVE_AD_CONTAINER_ID);
+    script.src = NATIVE_AD_SCRIPT_SRC;
+    wrapper.appendChild(script);
+
+    return () => {
+      script.remove();
+      const containerEl = document.getElementById(NATIVE_AD_CONTAINER_ID);
+      if (containerEl) {
+        containerEl.replaceChildren();
+      }
+    };
+  }, []);
 
   return (
     <div
-      className={`bg-[#151515] border border-[#262626] rounded-xl p-4 sm:p-5 flex flex-col overflow-hidden ${className}`}
+      ref={wrapperRef}
+      className={`bg-[#151515] border border-[#262626] rounded-xl p-4 sm:p-5 flex flex-col ${className}`}
       aria-label="Recommendations"
     >
-      <iframe
-        title="Recommendations"
-        srcDoc={srcDoc}
-        sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms"
-        referrerPolicy="no-referrer-when-downgrade"
-        className="w-full h-[260px] sm:h-[220px] border-0 overflow-hidden block rounded bg-[#151515]"
-      />
+      <div id={NATIVE_AD_CONTAINER_ID} className="min-h-[90px] w-full overflow-hidden" />
     </div>
   );
 }
