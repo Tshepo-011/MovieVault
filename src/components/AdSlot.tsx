@@ -160,47 +160,56 @@ const NATIVE_AD_SCRIPT_SRC =
   'https://bancadeltempoidea.org/21/39b7a212197fef0f8f748f9b6713c75c';
 const NATIVE_AD_CONTAINER_ID = 'container-39b7a212197fef0f8f748f9b6713c75c';
 
+function buildNativeBannerSrcDoc(): string {
+  return [
+    '<!doctype html>',
+    '<html>',
+    '<head>',
+    '<meta charset="utf-8" />',
+    '<base target="_blank" />',
+    '<style>html,body{margin:0;padding:0;width:100%;background:#151515;color:#ffffff;font-family:sans-serif;overflow-x:hidden;}</style>',
+    '</head>',
+    '<body>',
+    `<div id="${NATIVE_AD_CONTAINER_ID}"></div>`,
+    `<script async fetchpriority="high" data-cfasync="false" src="${NATIVE_AD_SCRIPT_SRC}"></script>`,
+    '<script>(function(){var send=function(){try{var h=Math.max(120,Math.min(600,document.body.scrollHeight||180));window.parent.postMessage({type:"mv-native-ad-height",height:h},"*");}catch(e){}};if(typeof ResizeObserver!=="undefined"){new ResizeObserver(send).observe(document.body);}window.addEventListener("load",send);setTimeout(send,600);setTimeout(send,1800);})();</script>',
+    '</body>',
+    '</html>',
+  ].join('');
+}
+
 export function NativeBannerAd({ className = '' }: { className?: string }) {
-  const wrapperRef = useRef<HTMLDivElement>(null);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const [frameHeight, setFrameHeight] = useState(200);
+  const srcDoc = buildNativeBannerSrcDoc();
 
   useEffect(() => {
-    const wrapper = wrapperRef.current;
-    if (!wrapper) return;
-
-    const existingContainer = document.getElementById(NATIVE_AD_CONTAINER_ID);
-    if (existingContainer) {
-      existingContainer.replaceChildren();
-    }
-
-    const oldScripts = document.querySelectorAll<HTMLScriptElement>(
-      `script[data-mv-native-ad="${NATIVE_AD_CONTAINER_ID}"]`
-    );
-    oldScripts.forEach((s) => s.remove());
-
-    const script = document.createElement('script');
-    script.async = true;
-    script.setAttribute('fetchpriority', 'high');
-    script.setAttribute('data-cfasync', 'false');
-    script.setAttribute('data-mv-native-ad', NATIVE_AD_CONTAINER_ID);
-    script.src = NATIVE_AD_SCRIPT_SRC;
-    wrapper.appendChild(script);
-
-    return () => {
-      script.remove();
-      const containerEl = document.getElementById(NATIVE_AD_CONTAINER_ID);
-      if (containerEl) {
-        containerEl.replaceChildren();
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== iframeRef.current?.contentWindow) return;
+      const data = event.data as { type?: string; height?: number } | null;
+      if (data?.type === 'mv-native-ad-height' && typeof data.height === 'number' && Number.isFinite(data.height)) {
+        const clamped = Math.max(120, Math.min(600, Math.round(data.height)));
+        setFrameHeight(clamped);
       }
     };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
   }, []);
 
   return (
     <div
-      ref={wrapperRef}
-      className={`bg-[#151515] border border-[#262626] rounded-xl p-4 sm:p-5 flex flex-col ${className}`}
+      className={`bg-[#151515] border border-[#262626] rounded-xl p-4 sm:p-5 flex flex-col overflow-hidden ${className}`}
       aria-label="Recommendations"
     >
-      <div id={NATIVE_AD_CONTAINER_ID} className="min-h-[90px] w-full overflow-hidden" />
+      <iframe
+        ref={iframeRef}
+        title="Recommendations"
+        srcDoc={srcDoc}
+        height={frameHeight}
+        scrolling="no"
+        referrerPolicy="no-referrer-when-downgrade"
+        className="w-full border-0 overflow-hidden block rounded bg-[#151515]"
+      />
     </div>
   );
 }

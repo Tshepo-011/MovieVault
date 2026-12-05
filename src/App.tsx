@@ -1079,7 +1079,7 @@ function StreamingApp() {
 
                 {showAds && isLargeDesktop && (
                   <aside
-                    aria-label="Sponsored sidebar"
+                    aria-label="Recommendations sidebar"
                     className="w-[184px] shrink-0 flex flex-col items-center gap-6 sticky top-24"
                   >
                     <BannerAdSlot variant="160x600" />
