@@ -79,12 +79,21 @@ function buildBannerSrcDoc(spec: AdSpec): string {
     '<style>html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#080808;display:flex;align-items:center;justify-content:center;}</style>',
     '</head>',
     '<body>',
-    `<script type="text/javascript">atOptions = ${optionsJson};</script>`,
+    `<script type="text/javascript">window.atOptions = ${optionsJson};</script>`,
     `<script type="text/javascript" data-cfasync="false" src="${spec.src}"></script>`,
     '</body>',
     '</html>',
   ].join('');
 }
+
+const BANNER_SRCDOC_MAP: Record<AdBannerVariant, string> = {
+  '468x60': buildBannerSrcDoc(AD_SPECS['468x60']),
+  '300x250': buildBannerSrcDoc(AD_SPECS['300x250']),
+  '160x600': buildBannerSrcDoc(AD_SPECS['160x600']),
+  '160x300': buildBannerSrcDoc(AD_SPECS['160x300']),
+  '728x90': buildBannerSrcDoc(AD_SPECS['728x90']),
+  '320x50': buildBannerSrcDoc(AD_SPECS['320x50']),
+};
 
 export function useMediaMinWidth(minWidthPx: number): boolean {
   const [matches, setMatches] = useState<boolean>(() => {
@@ -115,7 +124,7 @@ interface BannerAdSlotProps {
 
 export function BannerAdSlot({ variant, className = '' }: BannerAdSlotProps) {
   const spec = AD_SPECS[variant];
-  const srcDoc = buildBannerSrcDoc(spec);
+  const srcDoc = BANNER_SRCDOC_MAP[variant];
 
   return (
     <div
@@ -160,56 +169,47 @@ const NATIVE_AD_SCRIPT_SRC =
   'https://bancadeltempoidea.org/21/39b7a212197fef0f8f748f9b6713c75c';
 const NATIVE_AD_CONTAINER_ID = 'container-39b7a212197fef0f8f748f9b6713c75c';
 
-function buildNativeBannerSrcDoc(): string {
-  return [
-    '<!doctype html>',
-    '<html>',
-    '<head>',
-    '<meta charset="utf-8" />',
-    '<base target="_blank" />',
-    '<style>html,body{margin:0;padding:0;width:100%;background:#151515;color:#ffffff;font-family:sans-serif;overflow-x:hidden;}</style>',
-    '</head>',
-    '<body>',
-    `<div id="${NATIVE_AD_CONTAINER_ID}"></div>`,
-    `<script async fetchpriority="high" data-cfasync="false" src="${NATIVE_AD_SCRIPT_SRC}"></script>`,
-    '<script>(function(){var send=function(){try{var h=Math.max(120,Math.min(600,document.body.scrollHeight||180));window.parent.postMessage({type:"mv-native-ad-height",height:h},"*");}catch(e){}};if(typeof ResizeObserver!=="undefined"){new ResizeObserver(send).observe(document.body);}window.addEventListener("load",send);setTimeout(send,600);setTimeout(send,1800);})();</script>',
-    '</body>',
-    '</html>',
-  ].join('');
-}
-
 export function NativeBannerAd({ className = '' }: { className?: string }) {
-  const iframeRef = useRef<HTMLIFrameElement>(null);
-  const [frameHeight, setFrameHeight] = useState(200);
-  const srcDoc = buildNativeBannerSrcDoc();
+  const wrapperRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const onMessage = (event: MessageEvent) => {
-      if (event.source !== iframeRef.current?.contentWindow) return;
-      const data = event.data as { type?: string; height?: number } | null;
-      if (data?.type === 'mv-native-ad-height' && typeof data.height === 'number' && Number.isFinite(data.height)) {
-        const clamped = Math.max(120, Math.min(600, Math.round(data.height)));
-        setFrameHeight(clamped);
+    const wrapper = wrapperRef.current;
+    if (!wrapper) return;
+
+    const existingContainer = document.getElementById(NATIVE_AD_CONTAINER_ID);
+    if (existingContainer) {
+      existingContainer.replaceChildren();
+    }
+
+    const oldScripts = document.querySelectorAll<HTMLScriptElement>(
+      `script[data-mv-native-ad="${NATIVE_AD_CONTAINER_ID}"]`
+    );
+    oldScripts.forEach((s) => s.remove());
+
+    const script = document.createElement('script');
+    script.async = true;
+    script.setAttribute('fetchpriority', 'high');
+    script.setAttribute('data-cfasync', 'false');
+    script.setAttribute('data-mv-native-ad', NATIVE_AD_CONTAINER_ID);
+    script.src = NATIVE_AD_SCRIPT_SRC;
+    wrapper.appendChild(script);
+
+    return () => {
+      script.remove();
+      const containerEl = document.getElementById(NATIVE_AD_CONTAINER_ID);
+      if (containerEl) {
+        containerEl.replaceChildren();
       }
     };
-    window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
   }, []);
 
   return (
     <div
-      className={`bg-[#151515] border border-[#262626] rounded-xl p-4 sm:p-5 flex flex-col overflow-hidden ${className}`}
+      ref={wrapperRef}
+      className={`bg-[#151515] border border-[#262626] rounded-xl p-4 sm:p-5 flex flex-col ${className}`}
       aria-label="Recommendations"
     >
-      <iframe
-        ref={iframeRef}
-        title="Recommendations"
-        srcDoc={srcDoc}
-        height={frameHeight}
-        scrolling="no"
-        referrerPolicy="no-referrer-when-downgrade"
-        className="w-full border-0 overflow-hidden block rounded bg-[#151515]"
-      />
+      <div id={NATIVE_AD_CONTAINER_ID} className="min-h-[90px] w-full overflow-hidden" />
     </div>
   );
 }
