@@ -19,7 +19,6 @@ import { AdminDashboardView } from './components/AdminDashboardView';
 import {
   BannerAdSlot,
   NativeBannerAd,
-  PopunderAd,
   ResponsiveLeaderboardAd,
   useMediaMinWidth,
 } from './components/AdSlot';
@@ -757,9 +756,6 @@ function StreamingApp() {
 
   return (
     <div className="min-h-screen bg-[#080808] text-[#FFFFFF] flex flex-col">
-      {authReady && showAds && currentView !== 'admin' && currentView !== 'premiere' && (
-        <PopunderAd />
-      )}
       <Navbar
         currentView={currentView}
         onNavigate={handleNavigate}

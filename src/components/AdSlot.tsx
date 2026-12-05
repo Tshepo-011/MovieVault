@@ -204,26 +204,3 @@ export function NativeBannerAd({ className = '' }: { className?: string }) {
     </div>
   );
 }
-
-const POPUNDER_SCRIPT_SRC =
-  'https://aarems.org/1/a670d7877c8a941ba6aa5bc8a7dd81d4';
-const POPUNDER_SCRIPT_KEY = 'a670d7877c8a941ba6aa5bc8a7dd81d4';
-
-export function PopunderAd() {
-  useEffect(() => {
-    const selector = `script[data-mv-popunder="${POPUNDER_SCRIPT_KEY}"]`;
-    if (document.querySelector(selector)) return;
-
-    const script = document.createElement('script');
-    script.setAttribute('data-cfasync', 'false');
-    script.setAttribute('data-mv-popunder', POPUNDER_SCRIPT_KEY);
-    script.src = POPUNDER_SCRIPT_SRC;
-    document.body.appendChild(script);
-
-    return () => {
-      script.remove();
-    };
-  }, []);
-
-  return null;
-}
