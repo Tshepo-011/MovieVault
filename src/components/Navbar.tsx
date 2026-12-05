@@ -29,8 +29,6 @@ export function Navbar({
   const navItems: { id: AppView; label: string }[] = [
     { id: 'home', label: 'Home' },
     { id: 'browse', label: 'Browse' },
-    { id: 'premiere', label: 'Premiere' },
-    { id: 'admin', label: 'Admin' },
   ];
 
   const resolvedName =
@@ -186,16 +184,7 @@ export function Navbar({
                     )}
                   </div>
 
-                  {userPlan === 'free' && (
-                    <button
-                      type="button"
-                      onClick={() => handleNav('premiere')}
-                      className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 bg-[#E50914] hover:bg-[#C40711] text-[#FFFFFF] text-xs font-semibold rounded-lg transition-colors cursor-pointer"
-                    >
-                      <Crown className="w-3.5 h-3.5" />
-                      Remove Ads with Premiere
-                    </button>
-                  )}
+
 
                   {/* Log Out */}
                   <button

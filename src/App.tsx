@@ -48,6 +48,10 @@ const DEFAULT_PREMIERE_PRICING: PremierePricing = {
 
 function StreamingApp() {
   const [currentView, setCurrentView] = useState<AppView>(() => {
+    const path = window.location.pathname;
+    if (path === '/admin' || path.startsWith('/admin/')) {
+      return 'admin';
+    }
     const params = new URLSearchParams(window.location.search);
     return params.get('view') === 'premiere' ? 'premiere' : 'home';
   });
@@ -787,16 +791,23 @@ function StreamingApp() {
             onClearHistoryItem={(id) => void handleClearHistoryItem(id)}
           />
         ) : currentView === 'premiere' ? (
-          <PremiereSection
-            user={user}
-            userPlan={userPlan}
-            isAdmin={isAdmin}
-            pricing={premierePricing}
-            standalone
-            onOpenAuth={() => setShowAuthModal(true)}
-            onUpdatePlan={handleUpdatePlan}
-            onToast={showToast}
-          />
+          isAdmin ? (
+            <PremiereSection
+              user={user}
+              userPlan={userPlan}
+              isAdmin={isAdmin}
+              pricing={premierePricing}
+              standalone
+              onOpenAuth={() => setShowAuthModal(true)}
+              onUpdatePlan={handleUpdatePlan}
+              onToast={showToast}
+            />
+          ) : (
+            <div className="max-w-[1440px] mx-auto px-4 sm:px-8 py-16 text-center">
+              <h1 className="font-display text-3xl font-bold text-[#FFFFFF]">Catalog Streaming</h1>
+              <p className="mt-2 text-sm text-[#BDBDBD]">Explore our curated movie collection from the home or browse page.</p>
+            </div>
+          )
         ) : currentView === 'admin' ? (
           <AdminDashboardView
             user={user}
@@ -1019,13 +1030,6 @@ function StreamingApp() {
                         <p className="mt-1.5 text-sm text-[#BDBDBD]">
                           Upload your first movie or embed code in the Admin Portal to start streaming.
                         </p>
-                        <button
-                          type="button"
-                          onClick={() => handleNavigate('admin')}
-                          className="mt-5 px-5 py-2.5 bg-[#E50914] hover:bg-[#C40711] text-[#FFFFFF] text-xs font-semibold rounded-lg cursor-pointer"
-                        >
-                          Go to Admin Upload
-                        </button>
                       </div>
                     ) : (
                       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-5">
@@ -1075,13 +1079,7 @@ function StreamingApp() {
             >
               Browse
             </button>
-            <button
-              type="button"
-              onClick={() => handleNavigate('premiere')}
-              className="hover:text-[#FFFFFF] cursor-pointer"
-            >
-              Premiere
-            </button>
+
             <button
               type="button"
               onClick={() => handleNavigate('mylist')}
@@ -1089,13 +1087,7 @@ function StreamingApp() {
             >
               My List
             </button>
-            <button
-              type="button"
-              onClick={() => handleNavigate('admin')}
-              className="hover:text-[#FFFFFF] cursor-pointer"
-            >
-              Admin
-            </button>
+
           </div>
         </div>
       </footer>

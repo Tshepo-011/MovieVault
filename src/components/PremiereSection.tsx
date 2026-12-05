@@ -340,17 +340,7 @@ export function PremiereSection({
           </p>
         </div>
 
-        {user && !isPremiere && whopStatus.checkoutConfigured && (
-          <button
-            type="button"
-            disabled={syncingMembership}
-            onClick={() => void handleVerifyMembership()}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#202020] hover:bg-[#2C2C2C] border border-[#333333] text-[#FFFFFF] text-xs font-semibold rounded-lg transition-colors cursor-pointer self-start md:self-auto shrink-0 disabled:opacity-60"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${syncingMembership ? 'animate-spin' : ''}`} />
-            <span>{syncingMembership ? 'Checking Payment...' : 'Check Payment Status'}</span>
-          </button>
-        )}
+
       </div>
 
       {/* Expanded Premiere Plans: Weekly, Monthly, Annual */}
