@@ -32,6 +32,8 @@ export interface Movie {
   featured: boolean;
   isPublished: boolean;
   uploadedBy?: string;
+  createdAtMs?: number;
+  updatedAtMs?: number;
   isCuratedDefault?: boolean;
 }
 

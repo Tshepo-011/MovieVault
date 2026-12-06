@@ -53,6 +53,29 @@ const DEFAULT_PREMIERE_PRICING: PremierePricing = {
   currencySymbol: 'ZAR',
 };
 
+function toTimestampMillis(value: unknown): number {
+  if (!value) return 0;
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (value instanceof Date) {
+    const ms = value.getTime();
+    return Number.isFinite(ms) ? ms : 0;
+  }
+  if (typeof value === 'string') {
+    const parsed = Date.parse(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+  if (typeof value === 'object') {
+    const ts = value as { toMillis?: () => number; seconds?: number; nanoseconds?: number };
+    if (typeof ts.toMillis === 'function') {
+      return ts.toMillis();
+    }
+    if (typeof ts.seconds === 'number') {
+      return ts.seconds * 1000 + Math.floor((ts.nanoseconds ?? 0) / 1e6);
+    }
+  }
+  return 0;
+}
+
 function resolveViewFromLocation(): AppView {
   const path = window.location.pathname.replace(/\/+$/, '').toLowerCase();
   const hash = window.location.hash.replace(/\/+$/, '').toLowerCase();
@@ -164,7 +187,8 @@ function StreamingApp() {
         return;
       }
 
-      const primary = nextUser.email === PRIMARY_ADMIN_EMAIL;
+      const primary =
+        nextUser.email?.trim().toLowerCase() === PRIMARY_ADMIN_EMAIL.toLowerCase();
       setIsPrimaryAdmin(primary);
 
       // Ensure user profile doc exists
@@ -213,7 +237,7 @@ function StreamingApp() {
       q,
       (snapshot) => {
         const loaded: Movie[] = snapshot.docs.map((docSnap) => {
-          const d = docSnap.data();
+          const d = docSnap.data({ serverTimestamps: 'estimate' });
           return {
             id: docSnap.id,
             title: String(d.title || ''),
@@ -234,7 +258,18 @@ function StreamingApp() {
             featured: Boolean(d.featured),
             isPublished: Boolean(d.isPublished),
             uploadedBy: d.uploadedBy ? String(d.uploadedBy) : undefined,
+            createdAtMs: toTimestampMillis(d.createdAt),
+            updatedAtMs: toTimestampMillis(d.updatedAt),
           };
+        });
+        loaded.sort((a, b) => {
+          const aTime = a.createdAtMs ?? 0;
+          const bTime = b.createdAtMs ?? 0;
+          if (bTime !== aTime) return bTime - aTime;
+          const aUpd = a.updatedAtMs ?? 0;
+          const bUpd = b.updatedAtMs ?? 0;
+          if (bUpd !== aUpd) return bUpd - aUpd;
+          return b.releaseYear - a.releaseYear || b.rating - a.rating;
         });
         setFirestoreMovies(loaded);
       },
@@ -504,6 +539,12 @@ function StreamingApp() {
 
   const newReleaseMovies = useMemo(() => {
     return [...allMovies].sort((a, b) => {
+      const aTime = a.createdAtMs ?? 0;
+      const bTime = b.createdAtMs ?? 0;
+      if (bTime !== aTime) return bTime - aTime;
+      const aUpd = a.updatedAtMs ?? 0;
+      const bUpd = b.updatedAtMs ?? 0;
+      if (bUpd !== aUpd) return bUpd - aUpd;
       if (b.releaseYear !== a.releaseYear) return b.releaseYear - a.releaseYear;
       return b.rating - a.rating;
     });
@@ -532,7 +573,12 @@ function StreamingApp() {
     });
 
     return [...list].sort((a, b) => {
-      if (sortBy === 'newest') return b.releaseYear - a.releaseYear || b.rating - a.rating;
+      if (sortBy === 'newest') {
+        const aTime = a.createdAtMs ?? 0;
+        const bTime = b.createdAtMs ?? 0;
+        if (bTime !== aTime) return bTime - aTime;
+        return b.releaseYear - a.releaseYear || b.rating - a.rating;
+      }
       if (sortBy === 'title') return a.title.localeCompare(b.title);
       return b.rating - a.rating || b.releaseYear - a.releaseYear;
     });
@@ -560,6 +606,10 @@ function StreamingApp() {
     return Math.min(100, Math.max(1, (progressSeconds / totalSeconds) * 100));
   };
 
+  const isOwnerAccount =
+    isPrimaryAdmin ||
+    Boolean(user?.email && user.email.trim().toLowerCase() === PRIMARY_ADMIN_EMAIL.toLowerCase());
+
   const handlePlayMovie = (
     movie: Movie,
     mode: 'movie' | 'trailer' = 'movie',
@@ -570,7 +620,12 @@ function StreamingApp() {
         ? resumeSeconds
         : historyMap.get(movie.id)?.progressSeconds ?? localProgress[movie.id]?.progressSeconds ?? 0;
 
-    if (userPlan !== 'premiere' && mode === 'movie' && !unlockedMovieIds.has(movie.id)) {
+    if (
+      !isOwnerAccount &&
+      userPlan !== 'premiere' &&
+      mode === 'movie' &&
+      !unlockedMovieIds.has(movie.id)
+    ) {
       setPendingTaskPlay({
         movie,
         mode,
@@ -949,7 +1004,7 @@ function StreamingApp() {
                       className="px-3 py-2 bg-[#151515] border border-[#2B2B2B] focus:border-[#E50914] focus:outline-none rounded-lg text-xs font-medium text-[#FFFFFF] cursor-pointer"
                     >
                       <option value="rating">Top Rated</option>
-                      <option value="newest">Release Year</option>
+                      <option value="newest">Recently Uploaded</option>
                       <option value="title">Title A–Z</option>
                     </select>
                   </div>
@@ -1162,6 +1217,7 @@ function StreamingApp() {
           movie={playerState.movie}
           initialMode={playerState.mode}
           initialProgressSeconds={playerState.resumeSeconds}
+          showAds={showAds}
           onClose={() => setPlayerState(null)}
           onProgressUpdate={(m, prog, dur) => void handleProgressUpdate(m, prog, dur)}
         />

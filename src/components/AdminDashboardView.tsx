@@ -44,6 +44,20 @@ const PRESET_POSTERS = [
   { label: 'Lisbon Romance Poster', url: '/src/assets/images/poster_romance_lisbon_1796232559257.jpg' },
 ];
 
+function formatUploadedAt(ms?: number): string {
+  if (!ms) return '—';
+  try {
+    return new Intl.DateTimeFormat(undefined, {
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    }).format(new Date(ms));
+  } catch {
+    return '—';
+  }
+}
+
 export function AdminDashboardView({
   user,
   isAdmin,
@@ -445,6 +459,24 @@ export function AdminDashboardView({
     );
   }
 
+  const orderedMovies = [...firestoreMovies].sort((a, b) => {
+    const aTime = a.createdAtMs ?? 0;
+    const bTime = b.createdAtMs ?? 0;
+    if (bTime !== aTime) return bTime - aTime;
+    const aUpd = a.updatedAtMs ?? 0;
+    const bUpd = b.updatedAtMs ?? 0;
+    if (bUpd !== aUpd) return bUpd - aUpd;
+    return b.releaseYear - a.releaseYear || b.rating - a.rating;
+  });
+
+  const newReleaseIds = new Map<string, number>();
+  orderedMovies
+    .filter((m) => m.isPublished)
+    .slice(0, 3)
+    .forEach((m, index) => {
+      newReleaseIds.set(m.id, index + 1);
+    });
+
   const publishedCount = firestoreMovies.filter((m) => m.isPublished).length;
   const featuredCount = firestoreMovies.filter((m) => m.featured).length;
 
@@ -742,12 +774,15 @@ export function AdminDashboardView({
                   <th className="py-3 px-4">Year</th>
                   <th className="py-3 px-4">Rating</th>
                   <th className="py-3 px-4">Source</th>
+                  <th className="py-3 px-4">Uploaded</th>
                   <th className="py-3 px-4">Status</th>
                   <th className="py-3 pl-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#222222] text-sm">
-                {firestoreMovies.map((movie) => (
+                {orderedMovies.map((movie) => {
+                  const newReleaseRank = newReleaseIds.get(movie.id);
+                  return (
                   <tr key={movie.id} className="hover:bg-[#1B1B1B]">
                     <td className="py-3.5 pr-3">
                       <input
@@ -759,13 +794,20 @@ export function AdminDashboardView({
                       />
                     </td>
                     <td className="py-3.5 pr-4 font-semibold text-[#FFFFFF]">
-                      <button
-                        type="button"
-                        onClick={() => onSelectMovie(movie)}
-                        className="hover:text-[#E50914] text-left cursor-pointer"
-                      >
-                        {movie.title}
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => onSelectMovie(movie)}
+                          className="hover:text-[#E50914] text-left cursor-pointer"
+                        >
+                          {movie.title}
+                        </button>
+                        {newReleaseRank && (
+                          <span className="px-2 py-0.5 bg-[#E50914] text-[#FFFFFF] text-[10px] font-mono font-semibold rounded">
+                            New Release #{newReleaseRank}
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="py-3.5 px-4 text-[#BDBDBD]">{movie.category}</td>
                     <td className="py-3.5 px-4 text-[#BDBDBD] tabular-nums">{movie.releaseYear}</td>
@@ -774,6 +816,9 @@ export function AdminDashboardView({
                     </td>
                     <td className="py-3.5 px-4 text-[#BDBDBD] uppercase text-xs font-mono">
                       {movie.videoType}
+                    </td>
+                    <td className="py-3.5 px-4 text-xs text-[#BDBDBD] whitespace-nowrap tabular-nums">
+                      {formatUploadedAt(movie.createdAtMs)}
                     </td>
                     <td className="py-3.5 px-4 text-xs text-[#BDBDBD]">
                       {movie.isPublished ? 'Published' : 'Draft'}
@@ -819,7 +864,8 @@ export function AdminDashboardView({
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Check,
+  ExternalLink,
   FastForward,
+  Link2,
+  Loader2,
   Maximize,
   Minimize,
   Pause,
@@ -11,6 +15,7 @@ import {
   RotateCcw,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import type { Movie } from '../types/movie';
 import {
@@ -19,11 +24,16 @@ import {
   isSafeMediaUrl,
   parseEmbedInput,
 } from '../utils/media';
+import { BannerAdSlot } from './AdSlot';
+
+const AD_BREAK_INTERVAL_SECONDS = 600;
+const SPONSOR_LINK_URL = 'https://auctionr.org/4/3f0db5fccd557215656188f3a82604ce';
 
 interface VideoPlayerModalProps {
   movie: Movie;
   initialMode: 'movie' | 'trailer';
   initialProgressSeconds?: number;
+  showAds?: boolean;
   onClose: () => void;
   onProgressUpdate: (movie: Movie, progressSeconds: number, durationSeconds: number) => void;
 }
@@ -58,6 +68,7 @@ export function VideoPlayerModal({
   movie,
   initialMode,
   initialProgressSeconds = 0,
+  showAds = true,
   onClose,
   onProgressUpdate,
 }: VideoPlayerModalProps) {
@@ -83,6 +94,10 @@ export function VideoPlayerModal({
   const [showChrome, setShowChrome] = useState(true);
   const [seekBadge, setSeekBadge] = useState<string | null>(null);
   const [activeHoldDir, setActiveHoldDir] = useState<-1 | 0 | 1>(0);
+  const [adBreakOpen, setAdBreakOpen] = useState(false);
+  const [adCountdown, setAdCountdown] = useState(5);
+  const [adInstanceKey, setAdInstanceKey] = useState(0);
+  const [sponsorTaskState, setSponsorTaskState] = useState<'idle' | 'verifying' | 'done'>('idle');
 
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -101,6 +116,9 @@ export function VideoPlayerModal({
   const suppressNextClickRef = useRef<boolean>(false);
   const clickResetTimerRef = useRef<number | null>(null);
   const seekByRef = useRef<(deltaSeconds: number, accumulate?: boolean) => void>(() => {});
+  const watchSecondsSinceAdRef = useRef<number>(0);
+  const wasPlayingBeforeAdRef = useRef<boolean>(false);
+  const sponsorTaskTimerRef = useRef<number | null>(null);
 
   const fullActive = isFullscreen || isExpanded;
 
@@ -656,6 +674,142 @@ export function VideoPlayerModal({
     }
   };
 
+  const triggerAdBreak = useCallback(() => {
+    if (!showAds) return;
+    const mp4Video = videoRef.current;
+    const currentlyPlaying =
+      activeType === 'mp4'
+        ? Boolean(mp4Video && !mp4Video.paused && !mp4Video.ended)
+        : isPlaying;
+    wasPlayingBeforeAdRef.current = currentlyPlaying;
+
+    if (activeType === 'mp4' && mp4Video && !mp4Video.paused) {
+      mp4Video.pause();
+    } else if (activeType === 'embed') {
+      if (embedConfig.provider === 'youtube') {
+        postYouTubeCommand('pauseVideo');
+        setIsPlaying(false);
+      } else if (embedConfig.provider === 'vimeo') {
+        postVimeoCommand('pause');
+        setIsPlaying(false);
+      }
+    }
+
+    watchSecondsSinceAdRef.current = 0;
+    if (sponsorTaskTimerRef.current !== null) {
+      window.clearTimeout(sponsorTaskTimerRef.current);
+      sponsorTaskTimerRef.current = null;
+    }
+    setSponsorTaskState('idle');
+    setAdCountdown(5);
+    setAdInstanceKey((k) => k + 1);
+    setAdBreakOpen(true);
+    wakeChrome();
+  }, [
+    activeType,
+    embedConfig.provider,
+    isPlaying,
+    postVimeoCommand,
+    postYouTubeCommand,
+    showAds,
+    wakeChrome,
+  ]);
+
+  const handleSponsorTaskClick = useCallback(() => {
+    setSponsorTaskState((prev) => {
+      if (prev === 'done' || prev === 'verifying') return prev;
+      return 'verifying';
+    });
+    if (sponsorTaskTimerRef.current !== null) {
+      window.clearTimeout(sponsorTaskTimerRef.current);
+    }
+    sponsorTaskTimerRef.current = window.setTimeout(() => {
+      sponsorTaskTimerRef.current = null;
+      setSponsorTaskState('done');
+    }, 650);
+  }, []);
+
+  const closeAdBreak = useCallback(() => {
+    setAdBreakOpen(false);
+    if (wasPlayingBeforeAdRef.current) {
+      if (activeType === 'mp4' && videoRef.current) {
+        void videoRef.current.play().catch(() => {
+          // Ignore browser autoplay restrictions
+        });
+      } else if (activeType === 'embed') {
+        if (embedConfig.provider === 'youtube') {
+          postYouTubeCommand('playVideo');
+          setIsPlaying(true);
+        } else if (embedConfig.provider === 'vimeo') {
+          postVimeoCommand('play');
+          setIsPlaying(true);
+        }
+      }
+    }
+    wasPlayingBeforeAdRef.current = false;
+    wakeChrome();
+  }, [
+    activeType,
+    embedConfig.provider,
+    postVimeoCommand,
+    postYouTubeCommand,
+    wakeChrome,
+  ]);
+
+  const canContinueFromAd = adCountdown === 0 && sponsorTaskState === 'done';
+
+  // Trigger sponsored ad break every 10 minutes while watching
+  useEffect(() => {
+    if (!showAds || adBreakOpen || streamError) return;
+    const sourceReady = activeType === 'mp4' ? validMp4 : Boolean(embedConfig.url);
+    if (!sourceReady) return;
+
+    const ticker = window.setInterval(() => {
+      const activelyWatching =
+        activeType === 'mp4'
+          ? Boolean(videoRef.current && !videoRef.current.paused && !videoRef.current.ended)
+          : embedConfig.provider === 'other'
+            ? true
+            : isPlaying;
+
+      if (!activelyWatching) return;
+
+      watchSecondsSinceAdRef.current += 1;
+      if (watchSecondsSinceAdRef.current >= AD_BREAK_INTERVAL_SECONDS) {
+        triggerAdBreak();
+      }
+    }, 1000);
+
+    return () => window.clearInterval(ticker);
+  }, [
+    activeType,
+    adBreakOpen,
+    embedConfig.provider,
+    embedConfig.url,
+    isPlaying,
+    showAds,
+    streamError,
+    triggerAdBreak,
+    validMp4,
+  ]);
+
+  // Skip countdown for active ad break pop-up
+  useEffect(() => {
+    if (!adBreakOpen || adCountdown <= 0) return;
+    const timer = window.setTimeout(() => {
+      setAdCountdown((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [adBreakOpen, adCountdown]);
+
+  useEffect(() => {
+    return () => {
+      if (sponsorTaskTimerRef.current !== null) {
+        window.clearTimeout(sponsorTaskTimerRef.current);
+      }
+    };
+  }, []);
+
   const handleClose = useCallback(() => {
     if (mode === 'movie' && liveTimeRef.current > 0) {
       onProgressUpdate(movie, liveTimeRef.current, durationRef.current);
@@ -669,6 +823,12 @@ export function VideoPlayerModal({
       wakeChrome();
 
       if (e.key === 'Escape') {
+        if (adBreakOpen) {
+          if (canContinueFromAd) {
+            closeAdBreak();
+          }
+          return;
+        }
         if (isExpanded && !document.fullscreenElement) {
           setIsExpanded(false);
           return;
@@ -676,6 +836,8 @@ export function VideoPlayerModal({
         handleClose();
         return;
       }
+
+      if (adBreakOpen) return;
 
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
 
@@ -736,11 +898,33 @@ export function VideoPlayerModal({
 
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [activeType, currentTime, duration, handleClose, isExpanded, isPlaying, isMuted, movie.durationMinutes, wakeChrome]);
+  }, [
+    activeType,
+    adBreakOpen,
+    canContinueFromAd,
+    closeAdBreak,
+    currentTime,
+    duration,
+    handleClose,
+    isExpanded,
+    isPlaying,
+    isMuted,
+    movie.durationMinutes,
+    wakeChrome,
+  ]);
 
   // Reset state when switching between movie and trailer
   useEffect(() => {
     stopHoldSeek();
+    setAdBreakOpen(false);
+    setAdCountdown(5);
+    setSponsorTaskState('idle');
+    if (sponsorTaskTimerRef.current !== null) {
+      window.clearTimeout(sponsorTaskTimerRef.current);
+      sponsorTaskTimerRef.current = null;
+    }
+    watchSecondsSinceAdRef.current = 0;
+    wasPlayingBeforeAdRef.current = false;
     setStreamError(null);
     setIsBuffering(activeType === 'mp4');
     liveTimeRef.current = 0;
@@ -1273,6 +1457,109 @@ export function VideoPlayerModal({
           )}
         </div>
       </div>
+
+      {/* In-Player Pop-Up Ad Break Overlay */}
+      {showAds && adBreakOpen && (
+        <div
+          className="absolute inset-0 z-40 bg-[#080808]/90 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Sponsored ad break"
+        >
+          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-[#151515] border border-[#2B2B2B] rounded-xl p-5 sm:p-6 shadow-2xl flex flex-col items-center gap-4 relative">
+            {canContinueFromAd && (
+              <button
+                type="button"
+                onClick={closeAdBreak}
+                className="absolute right-3.5 top-3.5 p-1.5 bg-[#202020] hover:bg-[#2C2C2C] text-[#BDBDBD] hover:text-[#FFFFFF] rounded-lg transition-colors cursor-pointer"
+                aria-label="Close advertisement and resume"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+
+            <div className="text-center pr-6 pl-6">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#E50914]">
+                Sponsored Ad Break
+              </p>
+              <p className="mt-1 text-xs text-[#BDBDBD]">
+                Visit our sponsor link below to continue watching
+              </p>
+            </div>
+
+            <BannerAdSlot key={adInstanceKey} variant="300x250" />
+
+            {/* Sponsor Link Task */}
+            <div
+              className={`w-full flex items-center justify-between gap-3 p-3.5 rounded-lg border transition-colors ${
+                sponsorTaskState === 'done'
+                  ? 'bg-[#202020] border-[#E50914]/60'
+                  : 'bg-[#202020] border-[#2E2E2E]'
+              }`}
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div
+                  className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 border ${
+                    sponsorTaskState === 'done'
+                      ? 'bg-[#E50914] border-[#E50914] text-[#FFFFFF]'
+                      : 'bg-[#151515] border-[#333333] text-[#FFFFFF]'
+                  }`}
+                >
+                  {sponsorTaskState === 'done' ? (
+                    <Check className="w-4 h-4" aria-hidden="true" />
+                  ) : (
+                    <Link2 className="w-4 h-4" aria-hidden="true" />
+                  )}
+                </div>
+                <div className="min-w-0 text-left">
+                  <p className="text-sm font-semibold text-[#FFFFFF] truncate">
+                    Visit Sponsor Link
+                  </p>
+                  <p className="text-xs text-[#BDBDBD] truncate">
+                    Open sponsor link to resume movie
+                  </p>
+                </div>
+              </div>
+
+              {sponsorTaskState === 'done' ? (
+                <span className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#151515] border border-[#E50914] text-[#FFFFFF] text-xs font-semibold rounded-lg whitespace-nowrap shrink-0">
+                  <Check className="w-3.5 h-3.5 text-[#E50914]" aria-hidden="true" />
+                  Done
+                </span>
+              ) : sponsorTaskState === 'verifying' ? (
+                <span className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#151515] border border-[#333333] text-[#BDBDBD] text-xs font-semibold rounded-lg whitespace-nowrap shrink-0">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                  Checking...
+                </span>
+              ) : (
+                <a
+                  href={SPONSOR_LINK_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={handleSponsorTaskClick}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#E50914] hover:bg-[#C40711] text-[#FFFFFF] text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <span>Open Link</span>
+                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                </a>
+              )}
+            </div>
+
+            <button
+              type="button"
+              disabled={!canContinueFromAd}
+              onClick={closeAdBreak}
+              className="w-full px-5 py-3 bg-[#E50914] hover:bg-[#C40711] disabled:bg-[#202020] disabled:text-[#BDBDBD] disabled:border disabled:border-[#333333] text-[#FFFFFF] text-xs font-semibold rounded-lg transition-colors cursor-pointer disabled:cursor-not-allowed tabular-nums"
+            >
+              {adCountdown > 0
+                ? `Continue watching in ${adCountdown}s`
+                : sponsorTaskState !== 'done'
+                  ? 'Complete Sponsor Link Task to Continue'
+                  : 'Continue Watching'}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
