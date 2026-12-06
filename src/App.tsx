@@ -19,10 +19,10 @@ import { AdminDashboardView } from './components/AdminDashboardView';
 import {
   BannerAdSlot,
   NativeBannerAd,
-  PopunderAd,
   ResponsiveLeaderboardAd,
   useMediaMinWidth,
 } from './components/AdSlot';
+import { AntiAdblockOverlay } from './components/AntiAdblockOverlay';
 import { AuthModal } from './components/AuthModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { MovieCard } from './components/MovieCard';
@@ -53,15 +53,18 @@ const DEFAULT_PREMIERE_PRICING: PremierePricing = {
   currencySymbol: 'ZAR',
 };
 
+function resolveViewFromLocation(): AppView {
+  const path = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+  const hash = window.location.hash.replace(/\/+$/, '').toLowerCase();
+  const params = new URLSearchParams(window.location.search);
+  if (path === '/admin' || path.startsWith('/admin/') || hash === '#/admin' || params.get('view') === 'admin') {
+    return 'admin';
+  }
+  return params.get('view') === 'premiere' ? 'premiere' : 'home';
+}
+
 function StreamingApp() {
-  const [currentView, setCurrentView] = useState<AppView>(() => {
-    const path = window.location.pathname;
-    if (path === '/admin' || path.startsWith('/admin/')) {
-      return 'admin';
-    }
-    const params = new URLSearchParams(window.location.search);
-    return params.get('view') === 'premiere' ? 'premiere' : 'home';
-  });
+  const [currentView, setCurrentView] = useState<AppView>(resolveViewFromLocation);
   const [selectedMovieId, setSelectedMovieId] = useState<string | null>(null);
 
   const [user, setUser] = useState<User | null>(null);
@@ -739,8 +742,27 @@ function StreamingApp() {
     }
   };
 
+  useEffect(() => {
+    const syncFromLocation = () => {
+      setCurrentView(resolveViewFromLocation());
+    };
+    window.addEventListener('popstate', syncFromLocation);
+    window.addEventListener('hashchange', syncFromLocation);
+    return () => {
+      window.removeEventListener('popstate', syncFromLocation);
+      window.removeEventListener('hashchange', syncFromLocation);
+    };
+  }, []);
+
   const handleNavigate = (view: AppView) => {
     setCurrentView(view);
+    if (view === 'admin') {
+      if (window.location.pathname.replace(/\/+$/, '').toLowerCase() !== '/admin') {
+        window.history.pushState({}, '', '/admin');
+      }
+    } else if (window.location.pathname.replace(/\/+$/, '').toLowerCase() === '/admin') {
+      window.history.pushState({}, '', '/');
+    }
     if (view === 'home') {
       setSearchQuery('');
     }
@@ -758,7 +780,7 @@ function StreamingApp() {
   return (
     <div className="min-h-screen bg-[#080808] text-[#FFFFFF] flex flex-col">
       {authReady && showAds && currentView !== 'admin' && currentView !== 'premiere' && (
-        <PopunderAd />
+        <AntiAdblockOverlay />
       )}
       <Navbar
         currentView={currentView}

@@ -79,12 +79,21 @@ function buildBannerSrcDoc(spec: AdSpec): string {
     '<style>html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#080808;display:flex;align-items:center;justify-content:center;}</style>',
     '</head>',
     '<body>',
-    `<script type="text/javascript">atOptions = ${optionsJson};</script>`,
+    `<script type="text/javascript">window.atOptions = ${optionsJson};</script>`,
     `<script type="text/javascript" data-cfasync="false" src="${spec.src}"></script>`,
     '</body>',
     '</html>',
   ].join('');
 }
+
+const BANNER_SRCDOC_MAP: Record<AdBannerVariant, string> = {
+  '468x60': buildBannerSrcDoc(AD_SPECS['468x60']),
+  '300x250': buildBannerSrcDoc(AD_SPECS['300x250']),
+  '160x600': buildBannerSrcDoc(AD_SPECS['160x600']),
+  '160x300': buildBannerSrcDoc(AD_SPECS['160x300']),
+  '728x90': buildBannerSrcDoc(AD_SPECS['728x90']),
+  '320x50': buildBannerSrcDoc(AD_SPECS['320x50']),
+};
 
 export function useMediaMinWidth(minWidthPx: number): boolean {
   const [matches, setMatches] = useState<boolean>(() => {
@@ -115,7 +124,7 @@ interface BannerAdSlotProps {
 
 export function BannerAdSlot({ variant, className = '' }: BannerAdSlotProps) {
   const spec = AD_SPECS[variant];
-  const srcDoc = buildBannerSrcDoc(spec);
+  const srcDoc = BANNER_SRCDOC_MAP[variant];
 
   return (
     <div
@@ -203,27 +212,4 @@ export function NativeBannerAd({ className = '' }: { className?: string }) {
       <div id={NATIVE_AD_CONTAINER_ID} className="min-h-[90px] w-full overflow-hidden" />
     </div>
   );
-}
-
-const POPUNDER_SCRIPT_SRC =
-  'https://aarems.org/1/a670d7877c8a941ba6aa5bc8a7dd81d4';
-const POPUNDER_SCRIPT_KEY = 'a670d7877c8a941ba6aa5bc8a7dd81d4';
-
-export function PopunderAd() {
-  useEffect(() => {
-    const selector = `script[data-mv-popunder="${POPUNDER_SCRIPT_KEY}"]`;
-    if (document.querySelector(selector)) return;
-
-    const script = document.createElement('script');
-    script.setAttribute('data-cfasync', 'false');
-    script.setAttribute('data-mv-popunder', POPUNDER_SCRIPT_KEY);
-    script.src = POPUNDER_SCRIPT_SRC;
-    document.body.appendChild(script);
-
-    return () => {
-      script.remove();
-    };
-  }, []);
-
-  return null;
 }
