@@ -5,6 +5,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  limit,
   onSnapshot,
   orderBy,
   query,
@@ -13,6 +14,8 @@ import {
   updateDoc,
   where,
   writeBatch,
+  type DocumentData,
+  type QueryDocumentSnapshot,
 } from 'firebase/firestore';
 import { Search, X } from 'lucide-react';
 import { AdminDashboardView } from './components/AdminDashboardView';
@@ -76,6 +79,33 @@ function toTimestampMillis(value: unknown): number {
   return 0;
 }
 
+function mapMovieDoc(docSnap: QueryDocumentSnapshot<DocumentData>): Movie {
+  const d = docSnap.data({ serverTimestamps: 'estimate' });
+  return {
+    id: docSnap.id,
+    title: String(d.title || ''),
+    description: String(d.description || ''),
+    category: MOVIE_CATEGORIES.includes(d.category) ? d.category : 'Drama',
+    releaseYear: Number(d.releaseYear) || 2025,
+    rating: Number(d.rating) || 8.0,
+    maturityRating: String(d.maturityRating || 'PG-13'),
+    durationMinutes: Number(d.durationMinutes) || 120,
+    director: String(d.director || ''),
+    cast: Array.isArray(d.cast) ? d.cast.map(String) : [],
+    posterUrl: String(d.posterUrl || ''),
+    backdropUrl: String(d.backdropUrl || d.posterUrl || ''),
+    videoType: d.videoType === 'embed' ? 'embed' : 'mp4',
+    videoUrl: String(d.videoUrl || ''),
+    trailerType: d.trailerType === 'embed' ? 'embed' : 'mp4',
+    trailerUrl: String(d.trailerUrl || ''),
+    featured: Boolean(d.featured),
+    isPublished: Boolean(d.isPublished),
+    uploadedBy: d.uploadedBy ? String(d.uploadedBy) : undefined,
+    createdAtMs: toTimestampMillis(d.createdAt),
+    updatedAtMs: toTimestampMillis(d.updatedAt),
+  };
+}
+
 function resolveViewFromLocation(): AppView {
   const path = window.location.pathname.replace(/\/+$/, '').toLowerCase();
   const hash = window.location.hash.replace(/\/+$/, '').toLowerCase();
@@ -100,6 +130,7 @@ function StreamingApp() {
 
   const [premierePricing, setPremierePricing] = useState<PremierePricing>(DEFAULT_PREMIERE_PRICING);
   const [firestoreMovies, setFirestoreMovies] = useState<Movie[]>([]);
+  const [dbNewReleases, setDbNewReleases] = useState<Movie[]>([]);
   const [watchlist, setWatchlist] = useState<WatchlistEntry[]>([]);
   const [history, setHistory] = useState<WatchHistoryEntry[]>([]);
 
@@ -236,32 +267,7 @@ function StreamingApp() {
     const unsub = onSnapshot(
       q,
       (snapshot) => {
-        const loaded: Movie[] = snapshot.docs.map((docSnap) => {
-          const d = docSnap.data({ serverTimestamps: 'estimate' });
-          return {
-            id: docSnap.id,
-            title: String(d.title || ''),
-            description: String(d.description || ''),
-            category: MOVIE_CATEGORIES.includes(d.category) ? d.category : 'Drama',
-            releaseYear: Number(d.releaseYear) || 2025,
-            rating: Number(d.rating) || 8.0,
-            maturityRating: String(d.maturityRating || 'PG-13'),
-            durationMinutes: Number(d.durationMinutes) || 120,
-            director: String(d.director || ''),
-            cast: Array.isArray(d.cast) ? d.cast.map(String) : [],
-            posterUrl: String(d.posterUrl || ''),
-            backdropUrl: String(d.backdropUrl || d.posterUrl || ''),
-            videoType: d.videoType === 'embed' ? 'embed' : 'mp4',
-            videoUrl: String(d.videoUrl || ''),
-            trailerType: d.trailerType === 'embed' ? 'embed' : 'mp4',
-            trailerUrl: String(d.trailerUrl || ''),
-            featured: Boolean(d.featured),
-            isPublished: Boolean(d.isPublished),
-            uploadedBy: d.uploadedBy ? String(d.uploadedBy) : undefined,
-            createdAtMs: toTimestampMillis(d.createdAt),
-            updatedAtMs: toTimestampMillis(d.updatedAt),
-          };
-        });
+        const loaded: Movie[] = snapshot.docs.map(mapMovieDoc);
         loaded.sort((a, b) => {
           const aTime = a.createdAtMs ?? 0;
           const bTime = b.createdAtMs ?? 0;
@@ -280,6 +286,43 @@ function StreamingApp() {
 
     return () => unsub();
   }, [authReady, isAdmin]);
+
+  // Dedicated Firestore query dynamically sorting published New Releases by upload timestamp
+  useEffect(() => {
+    if (!authReady) return;
+
+    const moviesRef = collection(db, 'movies');
+    const newReleasesQuery = query(
+      moviesRef,
+      where('isPublished', '==', true),
+      orderBy('createdAt', 'desc'),
+      limit(10)
+    );
+
+    const unsub = onSnapshot(
+      newReleasesQuery,
+      (snapshot) => {
+        const ordered = snapshot.docs.map(mapMovieDoc);
+        ordered.sort((a, b) => {
+          const aTime = a.createdAtMs ?? 0;
+          const bTime = b.createdAtMs ?? 0;
+          if (bTime !== aTime) return bTime - aTime;
+          return (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0);
+        });
+        setDbNewReleases(ordered);
+      },
+      (error) => {
+        const code = (error as { code?: string })?.code;
+        if (code === 'failed-precondition') {
+          setDbNewReleases([]);
+          return;
+        }
+        handleFirestoreError(error, OperationType.LIST, 'movies');
+      }
+    );
+
+    return () => unsub();
+  }, [authReady]);
 
   // Remove any previously synced starter demo movies from Firestore when admin connects
   useEffect(() => {
@@ -538,6 +581,11 @@ function StreamingApp() {
   );
 
   const newReleaseMovies = useMemo(() => {
+    if (dbNewReleases.length > 0) {
+      const seenIds = new Set(dbNewReleases.map((m) => m.id));
+      const remaining = allMovies.filter((m) => !seenIds.has(m.id));
+      return [...dbNewReleases, ...remaining];
+    }
     return [...allMovies].sort((a, b) => {
       const aTime = a.createdAtMs ?? 0;
       const bTime = b.createdAtMs ?? 0;
@@ -548,7 +596,7 @@ function StreamingApp() {
       if (b.releaseYear !== a.releaseYear) return b.releaseYear - a.releaseYear;
       return b.rating - a.rating;
     });
-  }, [allMovies]);
+  }, [allMovies, dbNewReleases]);
 
   const watchlistIds = useMemo(
     () => new Set(watchlist.map((item) => item.movieId)),
